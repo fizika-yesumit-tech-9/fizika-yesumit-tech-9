@@ -107,7 +107,32 @@
     note(s, col, !s.static);
     body.appendChild(col);
     if (s.img) body.appendChild(img(s.img, s.title));
+    if (s.side) { const sd = el('div', 'side no-read', s.side); body.appendChild(sd); }
     inner.appendChild(body);
+  };
+
+  // ---------- דוגמה פתורה (לימוד, לא תרגול) ----------
+  R.worked = function (s, sl, inner) {
+    head(Object.assign({ kick: 'דוגמה פתורה' }, s), inner);
+    const w = el('div', 'worked');
+    w.appendChild(el('div', 'wq', '<span class="tag">השאלה</span>' + s.q));
+    if (s.given) w.appendChild(el('div', 'wg', '<span class="tag">נתונים</span>' + s.given));
+    const ol = el('ol', 'wsteps');
+    s.steps.forEach((t) => ol.appendChild(el('li', 'rv', '<span>' + t + '</span>')));
+    w.appendChild(ol);
+    if (s.ans) w.appendChild(el('div', 'wans rv', '✅ ' + s.ans));
+    inner.appendChild(w);
+    note(s, inner, true);
+  };
+
+  // ---------- עצרו וחשבו (שאלה ותשובה שנחשפת) ----------
+  R.think = function (s, sl, inner) {
+    head(Object.assign({ kick: 'עצרו וחשבו 🤔' }, s), inner);
+    const w = el('div', 'think');
+    w.appendChild(el('div', 'tq', s.q));
+    w.appendChild(el('div', 'tpause no-read', '⏸️ חשבו רגע — ואז לחצו "הבא" לגלות'));
+    w.appendChild(el('div', 'ta rv', '<span class="tag">💡 ההסבר</span>' + s.a));
+    inner.appendChild(w);
   };
 
   function flowEl(f, play) {
@@ -490,12 +515,34 @@
       '</svg>'
   };
 
+  // ---------- ביטויים מתמטיים משמאל לימין ----------
+  const MATH_RE = /[A-Za-z\d(√][A-Za-z\d\s.,×÷+\-−=·()%²³√/<>≈]*[\d)%²³A-Za-z]/g;
+  const MATH_OP = /[×÷+=·≈²√]|\d\s*[\-−/]\s*\d/;
+  function ltrMath(root) {
+    $$('.eq', root).forEach((e) => { e.setAttribute('dir', 'ltr'); });
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest('.eq,.m,script,style,input,svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+    nodes.forEach((n) => {
+      const t = n.nodeValue; MATH_RE.lastIndex = 0; let m, last = 0, frag = null;
+      while ((m = MATH_RE.exec(t))) {
+        const str = m[0].trim(); if (!MATH_OP.test(str) || !/\d/.test(str)) continue;
+        const st = m.index + m[0].indexOf(str);
+        frag = frag || document.createDocumentFragment();
+        frag.appendChild(document.createTextNode(t.slice(last, st)));
+        const sp = document.createElement('span'); sp.className = 'm'; sp.setAttribute('dir', 'ltr'); sp.textContent = str; frag.appendChild(sp);
+        last = st + str.length;
+      }
+      if (frag) { frag.appendChild(document.createTextNode(t.slice(last))); n.parentNode.replaceChild(frag, n); }
+    });
+  }
+
   // ---------- בנייה ----------
   const stage = $('#mzStage'); const dotsEl = $('#mzDots'); const countEl = $('#mzCount');
   const slides = D.slides.map((s, i) => {
     const sl = el('section', 'mz-slide'); sl.setAttribute('aria-roledescription', 'שקף'); sl.setAttribute('aria-label', (i + 1) + ' מתוך ' + D.slides.length);
     const inner = el('div', 'mz-inner'); sl.appendChild(inner); sl.dataset.i = i; if (s.type) sl.classList.add('t-' + s.type);
     (R[s.type] || R.points)(s, sl, inner);
+    ltrMath(sl);
     // קבוצות חשיפה
     const groups = []; const map = {};
     $$('.rv', sl).forEach((e) => { const g = e.dataset.g; if (g != null) { if (!map[g]) { map[g] = []; groups.push(map[g]); } map[g].push(e); } else groups.push([e]); });
