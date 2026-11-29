@@ -7,6 +7,29 @@
   const embed = /[?&]embed=1/.test(location.search);
   if (embed) document.body.classList.add('embed');
   const KEY = 'matzeget_' + D.id;
+  const SKEY = KEY + '_stars';
+  if (D.theme) { const r = document.documentElement.style; ['a', 'b', 'c', 'd'].forEach((k) => { if (D.theme[k]) r.setProperty('--' + k, D.theme[k]); }); document.body.classList.add('vivid'); }
+  let STARS = {}; try { STARS = JSON.parse(localStorage.getItem(SKEY) || '{}'); } catch (e) {}
+  function starCount() { return Object.keys(STARS).length; }
+  function paintStars() { const e = document.getElementById('mzStars'); if (e) e.innerHTML = '<span>⭐</span><b>' + starCount() + '</b>'; }
+  function confetti(x, y) {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cols = ['var(--a)', 'var(--b)', 'var(--c)', 'var(--d)', '#ffd23f'];
+    for (let i = 0; i < 22; i++) {
+      const p = document.createElement('i'); p.className = 'cf';
+      p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.background = cols[i % cols.length];
+      const a = Math.random() * Math.PI * 2, d = 60 + Math.random() * 120;
+      p.style.setProperty('--dx', Math.cos(a) * d + 'px'); p.style.setProperty('--dy', (Math.sin(a) * d - 60) + 'px');
+      p.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg');
+      document.body.appendChild(p); setTimeout(() => p.remove(), 1100);
+    }
+  }
+  function award(sl, el) {
+    const i = sl.dataset.i; const r = (el || sl).getBoundingClientRect();
+    confetti(r.left + r.width / 2, r.top + Math.min(r.height / 2, 120));
+    if (STARS[i]) return; STARS[i] = 1; try { localStorage.setItem(SKEY, JSON.stringify(STARS)); } catch (e) {}
+    paintStars(); const st = document.getElementById('mzStars'); if (st) { st.classList.remove('pop'); void st.offsetWidth; st.classList.add('pop'); }
+  }
 
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -69,6 +92,8 @@
     inner.appendChild(el('h1', 'mz-title', s.title));
     if (s.lead) inner.appendChild(el('p', 'mz-lead', s.lead));
     const b = el('button', 'btn gold go no-read', 'מתחילים ←'); b.onclick = () => go(cur + 1); inner.appendChild(b);
+    if (s.deco) { const d = el('div', 'deco no-read'); s.deco.forEach((e, i) => { const x = el('span', '', e); x.style.setProperty('--i', i); d.appendChild(x); }); sl.appendChild(d); }
+    if (s.big) sl.appendChild(el('div', 'bigemo no-read', s.big));
     if (s.img) sl.appendChild(img(s.img, s.title));
   };
 
@@ -188,7 +213,7 @@
       if (it.b === i) {
         sel.classList.remove('sel'); sel.classList.add('ok'); $('.got', binEls[i]).appendChild(sel); done++;
         fb.className = 'fb ok'; fb.innerHTML = '✓ נכון' + (it.why ? ' — ' + it.why : '');
-        if (done === s.items.length) { fb.innerHTML = '🎉 מעולה! מיינתם את כל ' + done + ' הפריטים.' + (s.done ? ' ' + s.done : ''); }
+        if (done === s.items.length) { fb.innerHTML = '🎉 מעולה! מיינתם את כל ' + done + ' הפריטים.' + (s.done ? ' ' + s.done : ''); award(sl, fb); }
       } else {
         const c = sel; c.classList.remove('sel'); c.classList.add('shake'); setTimeout(() => c.classList.remove('shake'), 450);
         fb.className = 'fb bad'; fb.innerHTML = '✗ לא בדיוק' + (it.hint ? ' — ' + it.hint : '. נסו קבוצה אחרת.');
@@ -202,10 +227,12 @@
     if (s.title) head({ title: s.title, kick: s.kick || 'בדיקת הבנה' }, inner);
     const w = el('div', 'quiz'); w.appendChild(el('div', 'q', s.q));
     const o = el('div', 'opts'); const fb = el('div', 'fb');
+    let miss = 0;
     shuffle(s.options).forEach((op) => {
       const b = el('button', 'opt', op.t);
       b.onclick = () => {
-        if (op.ok) { b.classList.add('ok'); $$('.opt', o).forEach((x) => x.disabled = true); fb.className = 'fb ok'; fb.innerHTML = '✓ ' + (op.fb || 'נכון!') + (s.why ? ' ' + s.why : ''); }
+        if (!op.ok) miss++;
+        if (op.ok) { if (!miss) award(sl, b); b.classList.add('ok'); $$('.opt', o).forEach((x) => x.disabled = true); fb.className = 'fb ok'; fb.innerHTML = '✓ ' + (op.fb || 'נכון!') + (s.why ? ' ' + s.why : ''); }
         else { b.classList.add('bad'); b.disabled = true; fb.className = 'fb bad'; fb.innerHTML = '✗ ' + (op.fb || 'לא בדיוק, נסו שוב.'); }
         if (TTS.on) TTS.read(fb);
       };
@@ -225,7 +252,7 @@
       c.onclick = () => {
         if (x.i === k) {
           sEls[k].classList.add('fill'); sEls[k].innerHTML = '<span class="n">' + (k + 1) + '</span><b>' + x.h + '</b>' + (x.s ? '<span>' + x.s + '</span>' : '');
-          c.remove(); k++; fb.className = 'fb ok'; fb.textContent = k === s.steps.length ? '🎉 ' + (s.done || 'הסדר נכון!') : '✓ נכון. מה בא אחר כך?';
+          c.remove(); k++; fb.className = 'fb ok'; fb.textContent = k === s.steps.length ? '🎉 ' + (s.done || 'הסדר נכון!') : '✓ נכון. מה בא אחר כך?'; if (k === s.steps.length) award(sl, fb);
         } else { c.classList.add('shake'); setTimeout(() => c.classList.remove('shake'), 450); fb.className = 'fb bad'; fb.textContent = '✗ זה עוד לא השלב הזה. ' + (s.hint || 'חשבו מה חייב לקרות קודם.'); }
       };
       pool.appendChild(c);
@@ -292,7 +319,7 @@
     chk.onclick = () => {
       const v = num(inp.value); if (isNaN(v)) { fb.className = 'fb bad'; fb.textContent = 'כתבו מספר.'; return; }
       const tol = s.tol != null ? s.tol : Math.max(Math.abs(s.answer) * 0.02, 0.01);
-      if (Math.abs(v - s.answer) <= tol) { fb.className = 'fb ok'; fb.innerHTML = '✓ מצוין! ' + (s.ok || ''); st.hidden = false; }
+      if (Math.abs(v - s.answer) <= tol) { fb.className = 'fb ok'; fb.innerHTML = '✓ מצוין! ' + (s.ok || ''); if (st.hidden) award(sl, fb); st.hidden = false; }
       else { tries++; fb.className = 'fb bad'; fb.innerHTML = '✗ עוד לא. ' + (tries === 1 ? (s.hint || 'בדקו את היחידות ואת הנוסחה.') : (s.hint2 || s.hint || 'אפשר ללחוץ על "הצגת הפתרון".')); }
       if (TTS.on) TTS.read(fb);
     };
@@ -347,7 +374,7 @@
     kwh: function (box, out, s) {
       const p = slider({ label: 'הספק', min: 5, max: 3000, step: 5, val: 1500, unit: 'וואט', dec: 0 }, go);
       const t = slider({ label: 'שעות ביום', min: 0, max: 24, step: .5, val: 4, unit: 'ש׳', dec: 1 }, go);
-      const c = slider({ label: 'מחיר לקוט"ש (לדוגמה)', min: .3, max: 1, step: .01, val: .6, unit: '₪', dec: 2 }, go);
+      const c = slider({ label: 'מחיר לקוט"ש', min: .3, max: 1, step: .01, val: .64, unit: '₪', dec: 2 }, go);
       box.append(p, t, c);
       const b = barRow('ביום', 'k'); const b2 = barRow('בחודש', 'p'); out.append(b, b2); const f = el('div', 'formula'); out.appendChild(f);
       function go() { const P = +p._r.value, T = +t._r.value, C = +c._r.value, d = P * T / 1000, mo = d * 30;
@@ -396,6 +423,48 @@
     go();
   };
 
+
+  // ---------- עובדות מהעולם (מספרים שנספרים) ----------
+  R.facts = function (s, sl, inner) {
+    head(Object.assign({ kick: 'מהעולם האמיתי' }, s), inner);
+    const n = s.cols || Math.min(s.facts.length, 3);
+    const g = el('div', 'facts c' + n);
+    s.facts.forEach((f) => {
+      const c = el('div', 'fact rv');
+      c.innerHTML = (f.ic ? '<div class="fic">' + f.ic + '</div>' : '') + '<div class="num"><b data-n="' + f.n + '">' + f.n + '</b>' + (f.u ? '<span>' + f.u + '</span>' : '') + '</div><h4>' + f.h + '</h4>' + (f.t ? '<p>' + f.t + '</p>' : '') +
+        (f.src ? '<a class="src no-read" href="' + f.src.u + '" target="_blank" rel="noopener">מקור: ' + f.src.t + ' ↗</a>' : '');
+      g.appendChild(c);
+    });
+    inner.appendChild(g);
+    note(s, inner, true);
+  };
+  function countUp(sl) {
+    $$('.num b[data-n]', sl).forEach((b) => {
+      if (!b.closest('.rv.in') || b._done) return; b._done = 1;
+      const raw = b.dataset.n; const num = parseFloat(raw.replace(/,/g, '')); if (isNaN(num) || /[^\d.,]/.test(raw)) return;
+      const dec = (raw.split('.')[1] || '').length; const t0 = performance.now(), T = 900;
+      const step = (t) => { const k = Math.min(1, (t - t0) / T), e = 1 - Math.pow(1 - k, 3); b.textContent = (num * e).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: raw.indexOf(',') >= 0 }); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+
+  // ---------- סימולציית PhET מוטמעת ----------
+  R.sim = function (s, sl, inner) {
+    head(Object.assign({ kick: 'סימולציה · PhET' }, s), inner);
+    const body = el('div', 'mz-body simb');
+    const box = el('div', 'simbox');
+    const url = 'https://phet.colorado.edu/sims/html/' + s.sim + '/latest/' + s.sim + '_iw.html';
+    box.innerHTML = '<div class="simcover no-read"><div class="simic">' + (s.ic || '🧪') + '</div><b>' + (s.name || 'סימולציה') + '</b><span>סימולציה אינטראקטיבית של PhET, אוניברסיטת קולורדו</span></div>';
+    const go = el('button', 'btn gold no-read', '▶ הפעלת הסימולציה');
+    $('.simcover', box).appendChild(go);
+    go.onclick = () => { box.innerHTML = '<iframe src="' + url + '" title="' + (s.name || 'סימולציה') + '" allowfullscreen></iframe>'; };
+    const side = el('div', 'mz-col simtasks');
+    side.appendChild(el('h4', '', '🎯 משימות בסימולציה'));
+    const ol = el('ol', 'tasks'); (s.tasks || []).forEach((t) => ol.appendChild(el('li', '', t))); side.appendChild(ol);
+    const a = el('a', 'simlink no-read', 'פתיחה בחלון חדש ↗'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; side.appendChild(a);
+    body.append(box, side); inner.appendChild(body);
+  };
+
   // ---------- איורים ----------
   const SVG = {
     motherboard: '<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
@@ -425,7 +494,7 @@
   const stage = $('#mzStage'); const dotsEl = $('#mzDots'); const countEl = $('#mzCount');
   const slides = D.slides.map((s, i) => {
     const sl = el('section', 'mz-slide'); sl.setAttribute('aria-roledescription', 'שקף'); sl.setAttribute('aria-label', (i + 1) + ' מתוך ' + D.slides.length);
-    const inner = el('div', 'mz-inner'); sl.appendChild(inner);
+    const inner = el('div', 'mz-inner'); sl.appendChild(inner); sl.dataset.i = i; if (s.type) sl.classList.add('t-' + s.type);
     (R[s.type] || R.points)(s, sl, inner);
     // קבוצות חשיפה
     const groups = []; const map = {};
@@ -443,6 +512,7 @@
     sl.classList.toggle('instant', !!instant);
     sl._groups.forEach((g, i) => g.forEach((e) => e.classList.toggle('in', i < n)));
     sl._shown = n;
+    countUp(sl);
   }
   function go(i, full) {
     if (i < 0 || i >= slides.length) return;
@@ -468,6 +538,8 @@
 
   $('#mzNext').innerHTML = ICON.next; $('#mzPrev').innerHTML = ICON.prev;
   $('#mzNext').onclick = next; $('#mzPrev').onclick = prev;
+  const tools = $('.mz-tools'); if (tools && !document.getElementById('mzStars')) { const sb = el('span', 'mz-stars'); sb.id = 'mzStars'; sb.title = 'כוכבים שאספתם במצגת: תשובה נכונה בניסיון ראשון, תרגיל שנפתר בלי לראות פתרון, ופעילות שהושלמה'; tools.prepend(sb); }
+  paintStars();
   const tb = $('#mzTts'); tb.innerHTML = ICON.tts;
   if (!TTS.ok) tb.style.display = 'none';
   tb.classList.toggle('on', TTS.on);
